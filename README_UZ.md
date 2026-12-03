@@ -1,28 +1,23 @@
 # Siroj AI Assistant — Multimedia (Northflank + Telegram)
 
-Bu loyihaning Gemini versiyasi **matn, rasm, PDF, ovozli xabar, audio, video, DOCX, XLSX, PPTX, TXT/CSV** ni qabul qiladigan yangilanishidir. Chat Automation orqali Sirojga shaxsiy xabar yozgan odamlarga bot yordamchi sifatida javob qaytaradi. AI ekanini yashirmaydi.
+Bu loyihaning Gemini versiyasi **matn, rasm, PDF, ovozli xabar, audio, video, DOCX, XLSX, PPTX, TXT/CSV** ni qabul qiladigan yangilanishidir. Telegram Business (Chat Automation) orqali Sirojga shaxsiy xabar yozgan odamlarga bot yordamchi sifatida javob qaytaradi. AI ekanini yashirmaydi.
 
-## 1. GitHub'ni yangilash
+## 1. Ulash (Telegram Business bot)
 
-1. ZIP'ni **oching** (ZIP faylining o'zini GitHub'ga yuklamang).
-2. `SIZNING_GITHUB/SIROJ-AI-BOT` repository'sidagi `main` branchni oching.
-3. Quyidagilarni repository ildiziga aynan shu nom bilan joylang: `main.py`, `media_utils.py`, `requirements.txt`, `storage.py`, `Dockerfile`, `.env.example`, `README.md`, `README_UZ.md`, `tests/test_media_utils.py`, `tests/test_storage.py`.
-4. `main.py` va `requirements.txt` ni **almashtiring**, yangi `media_utils.py` ni **qo'shing**. Barcha fayllarni bir xil versiyada saqlang.
-5. Commit qiling. Northflank'da **CI/CD** yoqilgan bo'lsa yangi deploy o'zi boshlanishi mumkin; bo'lmasa **Deploy latest** ni bosing.
-
-### GitHub'ingizda eski kod bor bo'lsa
-
-`openai` kutubxonasi o'rniga `google-genai` ishlatiladi, lekin Gemini API kalitingiz o'zgarmaydi.
+1. @BotFather → `/mybots` → botni tanlang → **Bot Settings → Business Mode → Turn on**.
+2. Telegram → **Settings → Telegram Business → Chatbots** → bot username'ini qo'shing va **Reply to messages** ruxsatini bering.
+   Telegram 2026-yil may oyidan Business botlarni Premium'siz ham ulashga ruxsat bergan; sizning akkauntingizda bu bo'lim ko'rinmasa, Telegram ilovasini yangilang.
+3. Kod GitHub'dagi `main` branchdan Northflank'ga avtomatik deploy bo'ladi (CI/CD yoqilgan bo'lsa); bo'lmasa **Deploy latest** ni bosing.
+4. Botga o'z akkauntingizdan `/myid`, `/start`, `/on` yozing.
 
 ## 2. Northflank Variables
 
 ```env
-BOT_TOKEN=...           # Haqiqiy Telegram bot tokeningiz (faqat Northflank sirlarida)
-GEMINI_API_KEY=...      # Gemini API kalitingiz (faqat Northflank sirlarida)
+BOT_TOKEN=...           # BotFather tokeni (faqat Northflank sirlarida)
+GEMINI_API_KEY=...      # Gemini API kaliti (faqat Northflank sirlarida)
 GEMINI_MODEL=gemini-3.5-flash-lite
-OWNER_TELEGRAM_ID=...   # Telegram'dagi shaxsiy ID raqamingiz
+OWNER_TELEGRAM_ID=...   # Telegram'dagi shaxsiy ID raqamingiz (/myid)
 DB_PATH=/app/data/assistant.db
-MAX_OUTPUT_TOKENS=600
 ```
 
 `BOT_PERSONA` bo'lsa saqlanadi, yangilash shart emas. U botning gaplashish ohangini boshqaradi.
