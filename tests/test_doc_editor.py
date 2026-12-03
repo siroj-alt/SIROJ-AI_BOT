@@ -212,6 +212,11 @@ class EditDocumentTests(unittest.TestCase):
         self.assertEqual(ai.aio.models.calls, 2)
         self.assertEqual(res.reply, "Tuzatildi.")
 
+    def test_unrelated_message_is_flagged(self):
+        res = self.run_edit('{"unrelated":true,"ops":[],"reply":""}', make_docx(), "docx")
+        self.assertTrue(res.unrelated)
+        self.assertIsNone(res.data)
+
     def test_all_failed_raises(self):
         with self.assertRaises(de.EditError):
             self.run_edit('{"ops":[{"op":"replace_text","find":"yo\'q","replace":"x"}],"reply":"ok"}', make_docx(), "docx")

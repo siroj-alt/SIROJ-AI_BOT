@@ -34,7 +34,7 @@ from datetime import datetime
 
 from doc_editor import EditError, SUPPORTED as EDITABLE_KINDS, create_document, edit_document
 from features import (
-    NOTIFY_RULES, UZ_TZ, build_digest, build_stats, describe_rules, extract_urls, group_instruction,
+    CAPABILITIES, NOTIFY_RULES, UZ_TZ, build_digest, build_stats, describe_rules, extract_urls, group_instruction,
     is_youtube, knowledge_instruction, load_rules, make_rule, parse_markers, schedule_status,
     wants_new_file, GROUPS,
 )
@@ -190,6 +190,7 @@ class Assistant:
         self.connections: dict[str, tuple[float, bool]] = {}
         self.archive_cleanup_task = None
         self.digest_task = None
+        self.last_office: dict[int, tuple] = {}
         self.last_notice: dict[tuple[int, str], float] = {}
 
     def chat_lock(self, connection_id: str, chat_id: int) -> asyncio.Lock:
@@ -534,6 +535,8 @@ class Assistant:
             log.info("Business xabari o'tkazib yuborildi: mos emas (bot yoki noto'g'ri yuboruvchi)")
             return
         media = classify_message(msg)
+        if media and media.kind == "office" and media.mime in EDITABLE_KINDS:
+            self.remember_office(msg.chat.id, media)
         if not (msg.text or msg.caption or media):
             # Kontakt, geolokatsiya va maxsus Telegram payload'lari AI'ga yuborilmaydi.
             log.info("Business xabari o'tkazib yuborildi: qo'llab-quvvatlanmaydigan tur")
@@ -611,7 +614,7 @@ class Assistant:
                 if not self.store.status_announced(cid, chat_id, version):
                     announce_status = True
             status_instructions += (
-                NOTIFY_RULES
+                NOTIFY_RULES + CAPABILITIES
                 + group_instruction((contact or {}).get("grp", ""))
                 + knowledge_instruction(self.store.get_setting("kb"), self.store.get_setting("notes"))
             )
@@ -624,6 +627,7 @@ class Assistant:
             history_label = raw_caption
             edited = None
             model_answer = ""
+            ref_doc = None if media or not raw_caption else self.referenced_office(msg, chat_id)
             try:
                 if media:
                     # Telegram voice xabarlarini xavfsiz konvertatsiya qilish uchun
@@ -699,9 +703,15 @@ class Assistant:
                             self.ai, self.settings.model, data, media.mime, media.name,
                             raw_caption, lang=lang,
                         )
-                        model_answer = edited.reply or tr("edit_done", lang)
-                        if edited.data and edited.failed:
-                            model_answer += " " + tr("edit_partial", lang, n=edited.failed)
+                        if edited.unrelated:
+                            edited = None
+                            current_parts.append(types.Part.from_text(text=self.document_prompt(
+                                raw_caption, media,
+                                text_from_file(data, media.mime, MAX_EXTRACTED_CHARS))))
+                        else:
+                            model_answer = edited.reply or tr("edit_done", lang)
+                            if edited.data and edited.failed:
+                                model_answer += " " + tr("edit_partial", lang, n=edited.failed)
                     elif media.kind in ("image", "pdf", "text") and wants_new_file(raw_caption):
                         # "Word/Excelga o'tkaz" kabi so'rov: ma'lumotni yangi faylga yig'amiz.
                         if media.kind == "text":
@@ -713,12 +723,8 @@ class Assistant:
                         model_answer = edited.reply or tr("edit_done", lang)
                     elif media.kind in ("text", "office"):
                         extracted = text_from_file(data, media.mime, MAX_EXTRACTED_CHARS)
-                        user_prompt = (raw_caption + "\n\n" if raw_caption else "") + (
-                            f"Quyidagi {media.description} mazmunini ko'rib chiq. "
-                            "Agar alohida savol yozilmagan bo'lsa, qisqa mazmunini ayt:\n"
-                            "<hujjat>\n" + extracted + "\n</hujjat>"
-                        )
-                        current_parts.append(types.Part.from_text(text=user_prompt))
+                        current_parts.append(types.Part.from_text(
+                            text=self.document_prompt(raw_caption, media, extracted)))
                     else:
                         prompt = raw_caption or {
                             "image": "Bu rasmda nima bor? Agar masala yoki test bo'lsa, yechimini izohla.",
@@ -732,6 +738,27 @@ class Assistant:
                         history_label = f"[{media.description}] " + (raw_caption or "(izohsiz)")
                     # Media binarylarini diskda yoki suhbat tarixida saqlamaymiz.
                     del data
+                elif ref_doc is not None:
+                    # Hujjat alohida, ko'rsatma keyin (reply yoki ketma-ket xabar) kelgan holat.
+                    try:
+                        ref_data = await self.download_media(context, ref_doc)
+                        edited = await edit_document(
+                            self.ai, self.settings.model, ref_data, ref_doc.mime, ref_doc.name,
+                            raw_caption, lang=lang,
+                        )
+                        del ref_data
+                    except EditError as ref_exc:
+                        if getattr(msg, "reply_to_message", None) is not None:
+                            raise  # aniq reply: foydalanuvchi shu faylni nazarda tutgan
+                        log.info("Oldingi hujjat tahrirlanmadi (%s); oddiy suhbat sifatida javob beriladi", ref_exc)
+                        edited = None
+                    if edited is None or edited.unrelated:
+                        edited = None
+                        current_parts.append(types.Part.from_text(text=raw_caption))
+                    else:
+                        model_answer = edited.reply or tr("edit_done", lang)
+                        if edited.data and edited.failed:
+                            model_answer += " " + tr("edit_partial", lang, n=edited.failed)
                 elif wants_new_file(raw_caption):
                     edited = await create_document(self.ai, self.settings.model, [], raw_caption, lang=lang)
                     model_answer = edited.reply or tr("edit_done", lang)
@@ -870,6 +897,50 @@ class Assistant:
                     )
                 except TelegramError as send_exc:
                     log.warning("Texnik xabarni yuborib bo'lmadi: %s", str(send_exc)[:200])
+
+    async def download_media(self, context: ContextTypes.DEFAULT_TYPE, media) -> bytes:
+        """Fayl baytlarini RAMga yuklaydi (hajm chegarasi bilan)."""
+        if media.size is not None and media.size > MAX_MEDIA_BYTES:
+            raise EditError("too_big_unpacked")
+        tgfile = await asyncio.wait_for(context.bot.get_file(media.file_id), timeout=20)
+        if tgfile.file_size is not None and tgfile.file_size > MAX_MEDIA_BYTES:
+            raise EditError("too_big_unpacked")
+        data = bytes(await asyncio.wait_for(tgfile.download_as_bytearray(), timeout=45))
+        if len(data) > MAX_MEDIA_BYTES:
+            raise EditError("too_big_unpacked")
+        verify_file_header(data, media)
+        return data
+
+    def remember_office(self, chat_id: int, media) -> None:
+        """Oxirgi yuborilgan DOCX/XLSX/PPTX ni eslab qolamiz (faqat file_id, 30 daqiqa)."""
+        now = time.time()
+        self.last_office = {k: v for k, v in self.last_office.items() if now - v[1] < 1800}
+        if len(self.last_office) > 200:
+            self.last_office.clear()
+        self.last_office[chat_id] = (media, now)
+
+    def referenced_office(self, msg, chat_id: int):
+        """Xabar reply qilgan yoki yaqinda yuborilgan tahrirlanadigan hujjat (bo'lmasa None)."""
+        reply = getattr(msg, "reply_to_message", None)
+        if reply is not None:
+            try:
+                ref = classify_message(reply)
+            except Exception:
+                ref = None
+            if ref and ref.kind == "office" and ref.mime in EDITABLE_KINDS:
+                return ref
+        recent = self.last_office.get(chat_id)
+        if recent and time.time() - recent[1] < 1800:
+            return recent[0]
+        return None
+
+    @staticmethod
+    def document_prompt(raw_caption: str, media, extracted: str) -> str:
+        return (raw_caption + "\n\n" if raw_caption else "") + (
+            f"Quyidagi {media.description} mazmunini ko'rib chiq. "
+            "Agar alohida savol yozilmagan bo'lsa, qisqa mazmunini ayt:\n"
+            "<hujjat>\n" + extracted + "\n</hujjat>"
+        )
 
     async def generate(self, contents, system_instruction: str, web: bool = False):
         """Gemini'dan javob oladi; havola/YouTube bilan muvaffaqiyatsiz bo'lsa, oddiy rejimda qayta uriniladi."""

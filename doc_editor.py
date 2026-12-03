@@ -48,6 +48,7 @@ class EditResult:
     filename: str = ""
     applied: int = 0
     failed: int = 0
+    unrelated: bool = False  # xabar hujjatga tegishli emas (oddiy suhbat)
 
 
 # --------------------------------------------------------------------------- umumiy
@@ -705,6 +706,8 @@ def build_prompt(kind: str, description: str, instruction: str, lang: str) -> tu
         "tarjima qil, formatla, hisobla) — ops ichiga kerakli amallarni yoz. Hujjatning ko'rsatilgan "
         "mazmunidan tashqarisini o'ylab topma.\n"
         "- Agar ko'rsatma faqat hujjat haqida savol yoki mazmunni so'rasa — ops bo'sh ro'yxat, reply esa javob.\n"
+        "- Agar xabar hujjatga umuman tegishli bo'lmasa (salomlashish, rahmat, oddiy suhbat) — "
+        "{\"unrelated\":true,\"ops\":[],\"reply\":\"\"} qaytar.\n"
         "- Agar ko'rsatmani bajarib bo'lmasa yoki tushunarsiz bo'lsa — ops bo'sh, reply sababini qisqa tushuntiradi.\n"
         f"- reply: 1-3 qisqa gap, {LANG_NAMES.get(lang, 'o`zbek')} tilida, nima o'zgartirilganini aytadi. "
         "Salomlashma, o'zingni tanishtirma.\n"
@@ -744,6 +747,8 @@ async def edit_document(ai, model: str, data: bytes, kind: str, filename: str,
         )
         raw = response.text or ""
         plan = parse_plan(raw)
+        if plan.get("unrelated") is True and not plan.get("ops"):
+            return EditResult(reply="", unrelated=True)
         reply = plan.get("reply")
         reply = reply.strip() if isinstance(reply, str) else ""
         ops = plan.get("ops")

@@ -44,6 +44,14 @@ NOTIFY_RULES = (
     "Oddiy suhbatda belgi yozmang."
 )
 
+CAPABILITIES = (
+    "\n\nIMKONIYATLAR: Siz Word (DOCX), Excel (XLSX) va PowerPoint (PPTX) fayllarni tahrirlay olasiz: "
+    "odam fayl yuborib nima o'zgartirish kerakligini yozsa (fayl izohida yoki fayl ostida/reply qilib), "
+    "tizim tahrirlangan faylni o'zi qaytaradi. Rasm, PDF yoki matndan Word/Excel fayl ham yarata oladi. "
+    "'Word hujjatlarini tahrirlay olmayman' deb aytmang. Agar odam fayl yubormasdan tahrir so'rasa, "
+    "faylni yuborishini so'rang."
+)
+
 # ---------------------------------------------------------------- kontakt guruhlari
 
 GROUPS = {
