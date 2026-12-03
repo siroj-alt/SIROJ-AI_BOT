@@ -96,6 +96,49 @@ def _text(value: Any) -> str:
     return text
 
 
+
+_KEY_ALIASES = {
+    "type": "op", "action": "op", "operation": "op",
+    "paragraph": "index", "paragraph_index": "index", "idx": "index", "line": "index", "n": "index",
+    "old": "find", "search": "find", "old_text": "find", "from": "find", "target": "find",
+    "new": "replace", "new_text": "replace", "replacement": "replace", "to": "replace",
+    "content": "text", "new_value": "text",
+    "sheet_name": "sheet", "worksheet": "sheet",
+    "cell_ref": "cell", "address": "cell", "coordinate": "cell",
+    "table_index": "table", "row_index": "row", "col_index": "col", "column": "col",
+    "start": "start_cell", "rows": "values", "row_values": "values",
+}
+_OP_ALIASES = {
+    "replace": "replace_text", "find_replace": "replace_text", "replace_all": "replace_text",
+    "edit_paragraph": "set_paragraph", "update_paragraph": "set_paragraph", "replace_paragraph": "set_paragraph",
+    "remove_paragraph": "delete_paragraph", "add_paragraph": "append_paragraph",
+    "insert_paragraph": "insert_paragraph_after", "update_cell": "set_table_cell",
+    "edit_cell": "set_table_cell", "add_row": "add_table_row", "remove_table_row": "delete_table_row",
+    "update_cell_value": "set_cell", "write_cell": "set_cell", "edit_cell_value": "set_cell",
+    "add_row_xlsx": "append_row", "remove_rows": "delete_rows", "remove_columns": "delete_columns",
+    "create_sheet": "add_sheet", "remove_sheet": "delete_sheet", "clear": "clear_range",
+    "format_cells": "format_range", "format_cell": "format_range",
+}
+
+
+def normalize_op(op: dict, kind: str) -> dict:
+    """Gemini ba'zan boshqacha kalit nomlarini ishlatadi; ularni biz kutgan nomlarga keltiramiz."""
+    out: dict = {}
+    for key, value in op.items():
+        k = _KEY_ALIASES.get(key, key) if key not in out else key
+        out.setdefault(k, value)
+    name = out.get("op")
+    if isinstance(name, str):
+        name = _OP_ALIASES.get(name, name)
+        if kind == "xlsx" and name == "set_table_cell":
+            name = "set_cell"
+        if kind == "xlsx" and name == "add_table_row":
+            name = "append_row"
+        out["op"] = name
+    if kind == "xlsx" and out.get("op") == "set_cell" and "cell" not in out and "index" in out:
+        out["cell"] = out.pop("index")
+    return out
+
 # --------------------------------------------------------------------------- DOCX
 
 def _iter_tables(doc):
@@ -349,11 +392,18 @@ def _apply_xlsx_ops(wb, ops: list[dict]) -> tuple[int, int, list[str]]:
     errors: list[str] = []
 
     def sheet(name: Any):
-        if name is None and len(wb.worksheets) == 1:
-            return wb.worksheets[0]
-        if not isinstance(name, str) or name not in wb.sheetnames:
+        if name is None or name == "":
+            return wb.active if wb.active is not None else wb.worksheets[0]
+        if isinstance(name, int) and not isinstance(name, bool) and 0 <= name < len(wb.worksheets):
+            return wb.worksheets[name]
+        if not isinstance(name, str):
             raise ValueError("varaq topilmadi")
-        return wb[name]
+        if name in wb.sheetnames:
+            return wb[name]
+        for title in wb.sheetnames:
+            if title.strip().casefold() == name.strip().casefold():
+                return wb[title]
+        raise ValueError("varaq topilmadi")
 
     for op in ops:
         try:
@@ -450,7 +500,7 @@ def apply_ops(data: bytes, kind: str, ops: list[dict]) -> tuple[bytes, int, int,
         raise EditError("unsupported_kind")
     if not isinstance(ops, list) or len(ops) > MAX_OPS:
         raise EditError("too_many_ops")
-    ops = [o for o in ops if isinstance(o, dict)]
+    ops = [normalize_op(o, kind) for o in ops if isinstance(o, dict)]
     out = BytesIO()
     if kind == "docx":
         from docx import Document

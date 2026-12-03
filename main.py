@@ -20,7 +20,7 @@ from telegram import (
     MenuButtonCommands, Update,
 )
 from telegram.constants import ChatType
-from telegram.error import TelegramError
+from telegram.error import NetworkError, TelegramError, TimedOut
 from telegram.ext import (
     Application, BusinessConnectionHandler, BusinessMessagesDeletedHandler, CallbackQueryHandler, CommandHandler,
     ContextTypes, MessageHandler, filters,
@@ -723,15 +723,24 @@ class Assistant:
                 )
                 if edited is not None and edited.data:
                     caption_ok = len(answer) <= 1024
-                    await context.bot.send_document(
-                        chat_id=chat_id,
-                        document=io.BytesIO(edited.data),
-                        filename=edited.filename,
-                        caption=answer if caption_ok else None,
-                        business_connection_id=cid,
-                        read_timeout=60, write_timeout=120,
-                        connect_timeout=20, pool_timeout=20,
-                    )
+                    for attempt in range(2):
+                        try:
+                            await context.bot.send_document(
+                                chat_id=chat_id,
+                                document=io.BytesIO(edited.data),
+                                filename=edited.filename,
+                                caption=answer if caption_ok else None,
+                                business_connection_id=cid,
+                                read_timeout=60, write_timeout=120,
+                                connect_timeout=20, pool_timeout=20,
+                            )
+                            break
+                        except (TimedOut, NetworkError) as net_exc:
+                            # Vaqtinchalik tarmoq uzilishi: bir marta qayta urinamiz.
+                            log.warning("Fayl yuborishda tarmoq xatosi (%d): %s", attempt + 1, type(net_exc).__name__)
+                            if attempt:
+                                raise
+                            await asyncio.sleep(2)
                     if not caption_ok:
                         await context.bot.send_message(
                             chat_id=chat_id,

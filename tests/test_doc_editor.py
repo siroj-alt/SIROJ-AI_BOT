@@ -219,3 +219,24 @@ class EditDocumentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NormalizeTests(unittest.TestCase):
+    def test_alias_keys_and_names_work(self):
+        new, ok, bad, _ = de.apply_ops(make_docx(), "docx", [
+            {"type": "replace", "old": "100", "new": "300"},
+            {"action": "edit_paragraph", "paragraph_index": 0, "content": "Yangi salom"},
+        ])
+        self.assertEqual((ok, bad), (2, 0))
+        doc = Document(io.BytesIO(new))
+        self.assertEqual(doc.paragraphs[0].text, "Yangi salom")
+        self.assertIn("300", doc.paragraphs[1].text)
+
+    def test_xlsx_defaults_to_active_sheet_and_ignores_case(self):
+        new, ok, bad, _ = de.apply_ops(make_xlsx(), "xlsx", [
+            {"op": "set_cell", "cell": "B2", "value": 99},
+            {"op": "set_cell", "sheet": "varaq1", "cell_ref": "B3", "value": 77},
+        ])
+        self.assertEqual((ok, bad), (2, 0))
+        ws = load_workbook(io.BytesIO(new))["Varaq1"]
+        self.assertEqual((ws["B2"].value, ws["B3"].value), (99, 77))
