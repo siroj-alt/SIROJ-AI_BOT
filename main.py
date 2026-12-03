@@ -456,7 +456,9 @@ class Assistant:
             log.warning("Boshqa akkaunt biznes ulanishi e'tiborsiz qoldirildi")
             return
         self.connections.pop(conn.id, None)
-        log.info("Owner connection changed; enabled=%s", conn.is_enabled)
+        rights = getattr(conn, "rights", None)
+        log.info("Owner connection changed; enabled=%s can_reply=%s", conn.is_enabled,
+                 getattr(rights, "can_reply", None))
 
     async def can_reply(self, context: ContextTypes.DEFAULT_TYPE, connection_id: str) -> bool:
         cached = self.connections.get(connection_id)
@@ -479,9 +481,15 @@ class Assistant:
 
     async def business_message(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         msg = update.business_message
-        if not msg or not msg.business_connection_id or msg.chat.type != ChatType.PRIVATE:
+        if not msg:
+            return  # Biznes xabari emas (oddiy bot xabarlari boshqa handlerlarda).
+        # Faqat sabab yoziladi: xabar matni, ism yoki ID logga yozilmaydi.
+        log.info("Business xabari keldi (turi=%s)", msg.chat.type)
+        if not msg.business_connection_id or msg.chat.type != ChatType.PRIVATE:
+            log.info("Business xabari o'tkazib yuborildi: shaxsiy chat emas")
             return
         if not self.settings.owner_id:
+            log.warning("Business xabari o'tkazib yuborildi: OWNER_TELEGRAM_ID o'rnatilmagan")
             return
         if msg.sender_business_bot:
             return  # O'z xabarimizga javob qaytarib cheksiz siklga tushmaymiz.
@@ -490,19 +498,25 @@ class Assistant:
         # Owner xabarlari AI'ga qayta ishlatilmaydi; ichki 30 daqiqalik pauza YO'Q.
         # Telegram'ning chatga xos Stop/Start tugmalari pauzani mustaqil boshqaradi.
         if msg.from_user and msg.from_user.id == self.settings.owner_id:
+            log.info("Business xabari o'tkazib yuborildi: yuboruvchi egasining o'zi")
             return
 
         if not is_eligible_message(update, self.settings.owner_id):
+            log.info("Business xabari o'tkazib yuborildi: mos emas (bot yoki noto'g'ri yuboruvchi)")
             return
         media = classify_message(msg)
         if not (msg.text or msg.caption or media):
             # Kontakt, geolokatsiya va maxsus Telegram payload'lari AI'ga yuborilmaydi.
+            log.info("Business xabari o'tkazib yuborildi: qo'llab-quvvatlanmaydigan tur")
             return
         if msg.date and time.time() - msg.date.timestamp() > 600:
+            log.info("Business xabari o'tkazib yuborildi: 10 daqiqadan eski")
             return  # Server uzilib qolganda eski xabarlarga birdan javob bermaslik.
         if not self.store.is_enabled():
+            log.info("Business xabari o'tkazib yuborildi: AI o'chirilgan (/on yuboring)")
             return
         if not await self.can_reply(context, cid):
+            log.warning("Business xabari o'tkazib yuborildi: botda 'Reply to messages' ruxsati yo'q yoki ulanish noto'g'ri")
             return
         # Cache only new, consented, ordinary messages. Do this BEFORE the
         # potentially slow Gemini call; otherwise deletion may race the AI.
@@ -517,6 +531,7 @@ class Assistant:
                 per_chat_hour=self.settings.per_chat_hour_limit,
                 daily=self.settings.daily_reply_limit,
             ):
+                log.info("Business xabari o'tkazib yuborildi: soatlik/kunlik limit")
                 return
             raw_caption = shorten(msg.text or msg.caption or "", self.settings.max_input_chars)
             history = self.store.get_history(cid, chat_id)
