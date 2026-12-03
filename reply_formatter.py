@@ -94,6 +94,11 @@ MESSAGES = {
         "ru": "Файл отредактирован.",
         "en": "The file has been edited.",
     },
+    "notify_ack": {
+        "uz": "Xabaringiz Sirojga yetkaziladi.",
+        "ru": "Ваше сообщение будет передано Сироджу.",
+        "en": "Your message will be passed on to Siroj.",
+    },
     "ai_unavailable": {
         "uz": "Sirojning AI yordamchisi hozir vaqtincha javob bera olmayapti. Xabaringiz shu chatda qoladi.",
         "ru": "AI-помощник Сироджа сейчас временно не может ответить. Ваше сообщение останется в этом чате.",

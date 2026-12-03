@@ -7,7 +7,7 @@ COPY requirements.txt .
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY main.py storage.py media_utils.py consent_archive.py reply_formatter.py voice_utils.py doc_editor.py entrypoint.sh ./
+COPY main.py storage.py media_utils.py consent_archive.py reply_formatter.py voice_utils.py doc_editor.py features.py entrypoint.sh ./
 RUN useradd --system --create-home appuser && mkdir -p /app/data \
     && chown -R appuser:appuser /app && chmod +x /app/entrypoint.sh
 

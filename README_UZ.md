@@ -214,3 +214,24 @@ Bu bo‘lim xabar tahriri/o‘chirilishi haqidagi eski cheklov tavsifini yangila
   xabar yuborib ko'ring. Muammo bo'lsa Northflank Logs'dagi
   `Voice transkripsiya muammosi: ... (status=...)` yozuvini tekshiring,
   lekin token yoki maxfiy ma'lumotlarni ulashmang.
+
+## Qo'shimcha funksiyalar (egasi uchun)
+
+Barcha buyruqlar faqat egasiga ishlaydi; ro'yxat: `/yordam`.
+
+| Funksiya | Qanday ishlaydi |
+|---|---|
+| Muhim xabar | Bot shoshilinch/to'lov/muddat haqidagi xabarni aniqlasa, sizga shaxsiy chatda «MUHIM» xabar yuboradi (bir chatdan 10 daqiqada bir marta). Mijoz ism-telefon qoldirsa «MIJOZ SO'ROVI» keladi |
+| Kunlik xulosa | Har kuni 21:00 (Toshkent) dan keyin kim yozgani, muhim va mijoz so'rovlari. `/xulosa` hozir, `/xulosa_off` o'chirish. Faqat 100 belgilik parcha 3 kun saqlanadi |
+| `/bilim` | Narx, manzil, ish vaqti kabi ma'lumotlar. Bot faqat shunga tayanadi, bo'lmasa «Siroj o'zi javob beradi» deydi. `/bilim_tozala` |
+| `/yodlash` | Topshiriq/eslatma («Aliga ertaga 5 da uchrashuv»), tegishli odam yozganda aytiladi |
+| `/kontaktlar`, `/guruh` | Odamni dost / mijoz / notanish deb belgilang, ohang shunga qarab o'zgaradi |
+| `/blok`, `/blokochir` | Qora ro'yxat: bot javob bermaydi |
+| `/jadval_qosh dars du-ju 09:00-13:00` | Vaqt bo'yicha avtomatik holat («Darsdaman» yoki «Ish bilan bandman»). Qo'lda `/holat` ustun turadi |
+| `/ovoz on` | Ovozli xabarga ovoz (va matn) bilan javob. Model: `GEMINI_TTS_MODEL` |
+| DOCX/XLSX/PPTX tahriri | Fayl + izohdagi ko'rsatma → tahrirlangan fayl qaytadi |
+| Word/Excel yaratish | Rasm/PDF/matn + «Word ga o'tkaz» yoki «ariza yozib, word qilib ber» → tayyor fayl |
+| Havola / YouTube | Xabardagi havolaning qisqa mazmuni (Gemini o'zi o'qiydi) |
+| `/statistika` | Bugungi so'rovlar, so'nggi 7 kun, muhim/mijoz so'rovlari soni |
+
+Google Calendar bilan bog'lanish yo'q: bo'sh vaqt kerak bo'lsa, `/bilim` ga «Dushanba-juma 14:00 dan keyin bo'shman» kabi yozib qo'ying.

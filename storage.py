@@ -63,6 +63,24 @@ class Store:
                     PRIMARY KEY (connection_id, chat_id)
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS contacts (
+                    chat_id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '',
+                    username TEXT NOT NULL DEFAULT '', grp TEXT NOT NULL DEFAULT '',
+                    blocked INTEGER NOT NULL DEFAULT 0,
+                    first_seen REAL NOT NULL, last_seen REAL NOT NULL,
+                    msg_count INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS inbox_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL,
+                    chat_id INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '',
+                    snippet TEXT NOT NULL DEFAULT '',
+                    urgent TEXT NOT NULL DEFAULT '', lead TEXT NOT NULL DEFAULT ''
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS inbox_log_ts ON inbox_log(ts)")
             db.execute(
                 "INSERT OR IGNORE INTO settings(key, value) VALUES('enabled','true')"
             )
@@ -238,3 +256,110 @@ class Store:
                 (connection_id, chat_id, now)
             )
             return True
+
+    # ----- umumiy sozlamalar (kalit-qiymat) -----
+    def get_setting(self, key: str, default: str = "") -> str:
+        with self._db() as db:
+            row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row[0] if row and row[0] is not None else default
+
+    def set_setting(self, key: str, value: str) -> None:
+        with self._db() as db:
+            db.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (key, value),
+            )
+
+    def append_note(self, key: str, line: str, max_chars: int = 4000) -> bool:
+        """Matnli ro'yxatga yangi qator qo'shadi; sig'masa False."""
+        line = " ".join(line.split())
+        if not line:
+            return False
+        current = self.get_setting(key)
+        new = (current + "\n" if current else "") + line
+        if len(new) > max_chars:
+            return False
+        self.set_setting(key, new)
+        return True
+
+    # ----- kontaktlar -----
+    def upsert_contact(self, chat_id: int, name: str, username: str) -> dict:
+        now = time.time()
+        with self._db() as db:
+            db.execute(
+                "INSERT INTO contacts(chat_id,name,username,first_seen,last_seen,msg_count) "
+                "VALUES(?,?,?,?,?,1) ON CONFLICT(chat_id) DO UPDATE SET "
+                "name=excluded.name, username=excluded.username, "
+                "last_seen=excluded.last_seen, msg_count=contacts.msg_count+1",
+                (chat_id, shorten(name or "", 60), shorten(username or "", 40), now, now),
+            )
+            db.execute("DELETE FROM contacts WHERE last_seen < ? AND blocked=0 AND grp=''",
+                       (now - 90 * 86400,))
+        return self.get_contact(chat_id)
+
+    def get_contact(self, chat_id: int) -> dict | None:
+        with self._db() as db:
+            row = db.execute(
+                "SELECT chat_id,name,username,grp,blocked,msg_count FROM contacts WHERE chat_id=?",
+                (chat_id,),
+            ).fetchone()
+        if not row:
+            return None
+        return {"chat_id": row[0], "name": row[1], "username": row[2],
+                "grp": row[3], "blocked": bool(row[4]), "msg_count": row[5]}
+
+    def list_contacts(self, limit: int = 15) -> list[dict]:
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT chat_id,name,username,grp,blocked,msg_count FROM contacts "
+                "ORDER BY last_seen DESC LIMIT ?", (limit,),
+            ).fetchall()
+        return [{"chat_id": r[0], "name": r[1], "username": r[2], "grp": r[3],
+                 "blocked": bool(r[4]), "msg_count": r[5]} for r in rows]
+
+    def set_contact_group(self, chat_id: int, grp: str) -> bool:
+        with self._db() as db:
+            return db.execute("UPDATE contacts SET grp=? WHERE chat_id=?", (grp, chat_id)).rowcount > 0
+
+    def set_contact_blocked(self, chat_id: int, blocked: bool) -> bool:
+        with self._db() as db:
+            return db.execute("UPDATE contacts SET blocked=? WHERE chat_id=?",
+                              (1 if blocked else 0, chat_id)).rowcount > 0
+
+    # ----- kiruvchi xabarlar jurnali (kunlik xulosa uchun, 3 kun) -----
+    def log_inbox(self, chat_id: int, name: str, snippet: str) -> int:
+        now = time.time()
+        with self._db() as db:
+            db.execute("DELETE FROM inbox_log WHERE ts < ?", (now - 3 * 86400,))
+            cur = db.execute(
+                "INSERT INTO inbox_log(ts,chat_id,name,snippet) VALUES(?,?,?,?)",
+                (now, chat_id, shorten(name or "", 60), shorten(" ".join((snippet or "").split()), 100)),
+            )
+            return int(cur.lastrowid)
+
+    def mark_inbox(self, log_id: int, urgent: str = "", lead: str = "") -> None:
+        with self._db() as db:
+            db.execute("UPDATE inbox_log SET urgent=?, lead=? WHERE id=?",
+                       (shorten(urgent, 120), shorten(lead, 200), log_id))
+
+    def inbox_since(self, since_ts: float) -> list[dict]:
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT ts,chat_id,name,snippet,urgent,lead FROM inbox_log WHERE ts>=? ORDER BY ts",
+                (since_ts,),
+            ).fetchall()
+        return [{"ts": r[0], "chat_id": r[1], "name": r[2], "snippet": r[3],
+                 "urgent": r[4], "lead": r[5]} for r in rows]
+
+    def daily_reply_counts(self, days: int = 7) -> list[tuple[str, int]]:
+        """So'nggi kunlar bo'yicha AI so'rovlari soni (eng yangisi oxirida)."""
+        today = uzbekistan_day_start(time.time())
+        result = []
+        with self._db() as db:
+            for i in range(days - 1, -1, -1):
+                start = today - i * 86400
+                n = db.execute("SELECT COUNT(*) FROM reply_events WHERE ts>=? AND ts<?",
+                               (start, start + 86400)).fetchone()[0]
+                result.append((datetime.fromtimestamp(start, UZ_TIMEZONE).strftime("%d.%m"), n))
+        return result

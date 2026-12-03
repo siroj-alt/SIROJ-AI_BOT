@@ -159,7 +159,7 @@ class PlanTests(unittest.TestCase):
         with self.assertRaises(de.EditError):
             de.apply_ops(make_docx(), "docx", [{"op": "append_paragraph", "text": "x"}] * (de.MAX_OPS + 1))
         with self.assertRaises(de.EditError):
-            de.apply_ops(b"", "pptx", [])
+            de.apply_ops(b"", "odt", [])
 
     def test_output_filename_is_clean(self):
         self.assertEqual(de.output_filename("hisobot (1).docx", "docx"), "hisobot 1_edited.docx")

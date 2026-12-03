@@ -89,3 +89,54 @@ async def transcribe_voice(client, model: str, wav: bytes) -> str:
         timeout=60,
     )
     return transcript_from_response(response.text)
+
+MAX_TTS_PCM_BYTES = 24000 * 2 * 120  # 24 kHz, 16-bit mono, 2 daqiqagacha
+
+
+async def synthesize_voice(client, model: str, text: str, voice: str = "Kore") -> bytes:
+    """Matnni Gemini TTS orqali ovozga aylantirib, Telegram uchun OGG/Opus qaytaradi.
+
+    Hammasi RAMda; diskka yozilmaydi.
+    """
+    from google.genai import types
+
+    response = await asyncio.wait_for(
+        client.aio.models.generate_content(
+            model=model,
+            contents=text,
+            config=types.GenerateContentConfig(
+                response_modalities=["AUDIO"],
+                speech_config=types.SpeechConfig(
+                    voice_config=types.VoiceConfig(
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice)
+                    )
+                ),
+            ),
+        ),
+        timeout=60,
+    )
+    try:
+        pcm = response.candidates[0].content.parts[0].inline_data.data
+    except (AttributeError, IndexError, TypeError) as exc:
+        raise VoiceProcessingError("TTS javobida audio yo'q") from exc
+    if not pcm or len(pcm) < 2000 or len(pcm) > MAX_TTS_PCM_BYTES:
+        raise VoiceProcessingError("TTS audio hajmi noto'g'ri")
+    try:
+        process = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0",
+            "-c:a", "libopus", "-b:a", "32k", "-f", "ogg", "pipe:1",
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except (FileNotFoundError, OSError) as exc:
+        raise VoiceProcessingError("Audio konvertori mavjud emas") from exc
+    try:
+        ogg, _ = await asyncio.wait_for(process.communicate(pcm), timeout=25)
+    except asyncio.TimeoutError as exc:
+        process.kill()
+        await process.communicate()
+        raise VoiceProcessingError("Audio konvertori vaqt chegarasidan oshdi") from exc
+    if process.returncode != 0 or not ogg.startswith(b"OggS"):
+        raise VoiceProcessingError("Ovozni Opus formatiga o'tkazib bo'lmadi")
+    return ogg
