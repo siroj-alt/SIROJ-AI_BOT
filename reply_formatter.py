@@ -74,6 +74,26 @@ MESSAGES = {
         "ru": "Не удалось прочитать файл. Отправьте его в формате PDF, JPG/PNG, OGG/MP3, MP4 или DOCX/XLSX/PPTX/TXT.",
         "en": "I couldn't read this file. Please resend it as PDF, JPG/PNG, OGG/MP3, MP4 or DOCX/XLSX/PPTX/TXT.",
     },
+    "edit_failed": {
+        "uz": "Faylni so'ralganidek tahrirlay olmadim. Nimani o'zgartirish kerakligini aniqroq yozib, qayta yuboring.",
+        "ru": "Не получилось отредактировать файл. Опишите точнее, что изменить, и отправьте ещё раз.",
+        "en": "I couldn't edit the file as requested. Please describe more precisely what to change and resend it.",
+    },
+    "edit_unsupported": {
+        "uz": "Bu faylni xavfsiz tahrirlab bo'lmaydi (diagramma, rasm, makro yoki juda katta hajm bor). Oddiyroq DOCX/XLSX yuboring.",
+        "ru": "Этот файл нельзя безопасно отредактировать (есть диаграммы, рисунки, макросы или он слишком большой). Отправьте файл попроще (DOCX/XLSX).",
+        "en": "I can't safely edit this file (it has charts, images, macros or is too large). Please send a simpler DOCX/XLSX.",
+    },
+    "edit_partial": {
+        "uz": "Eslatma: {n} ta o'zgarishni bajarib bo'lmadi.",
+        "ru": "Примечание: {n} изменений выполнить не удалось.",
+        "en": "Note: {n} change(s) couldn't be applied.",
+    },
+    "edit_done": {
+        "uz": "Fayl tahrirlandi.",
+        "ru": "Файл отредактирован.",
+        "en": "The file has been edited.",
+    },
     "ai_unavailable": {
         "uz": "Sirojning AI yordamchisi hozir vaqtincha javob bera olmayapti. Xabaringiz shu chatda qoladi.",
         "ru": "AI-помощник Сироджа сейчас временно не может ответить. Ваше сообщение останется в этом чате.",

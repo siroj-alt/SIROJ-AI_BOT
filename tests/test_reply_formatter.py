@@ -102,7 +102,7 @@ class ReplyFormatterTests(unittest.TestCase):
         from reply_formatter import MESSAGES, msg
         for key in MESSAGES:
             for lang in ("uz", "ru", "en"):
-                self.assertTrue(msg(key, lang, mb=10))
+                self.assertTrue(msg(key, lang, mb=10, n=1))
 
 
 if __name__ == "__main__":

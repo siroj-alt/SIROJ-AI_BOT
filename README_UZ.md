@@ -35,6 +35,7 @@ DB_PATH=/app/data/assistant.db
 | MP3/WAV/M4A/FLAC | Audioni tahlil qiladi (matn bilan) |
 | MP4 video / video note | Videoni tushunib javob beradi (matn bilan) |
 | DOCX, PPTX | Matnni ajratib mazmunini aytadi (murakkab dizayn to'liq olinmaydi) |
+| DOCX, XLSX + sarlavha (izoh) | Izohdagi ko'rsatma bo'yicha **tahrirlab**, yangi fayl sifatida qaytaradi (masalan: «narxni 250 qil», «3-qatorni o'chir», «jadvalga qator qo'sh»). Izoh faqat savol bo'lsa matn bilan javob beradi. Diagramma/rasm/makro bor yoki juda katta fayllar xavfsizlik uchun tahrirlanmaydi |
 | XLSX | Jadval kataklaridan matn/son/formulani ajratadi (to'liq diagramma yo'q) |
 | TXT, CSV, Markdown | Fayldagi matnni o'qiydi |
 

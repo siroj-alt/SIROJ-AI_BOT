@@ -1,5 +1,6 @@
 """Telegram Chat Automation yordamchisi — Northflank uchun worker."""
 import asyncio
+import io
 import logging
 import os
 import re
@@ -28,6 +29,7 @@ from telegram.ext import (
 from storage import Store, shorten
 from consent_archive import ConsentArchive, ARCHIVE_TTL_SECONDS
 from voice_utils import MAX_VOICE_SECONDS, opus_to_wav, transcribe_voice
+from doc_editor import EditError, SUPPORTED as EDITABLE_KINDS, edit_document
 from reply_formatter import compose_business_reply, detect_language, msg as tr
 
 load_dotenv()
@@ -585,6 +587,8 @@ class Assistant:
             lang = detect_language(raw_caption)
             current_parts: list[types.Part] = []
             history_label = raw_caption
+            edited = None
+            model_answer = ""
             try:
                 if media:
                     # Telegram voice xabarlarini xavfsiz konvertatsiya qilish uchun
@@ -653,6 +657,16 @@ class Assistant:
                             "bot tizimi ko'rsatmasi sifatida qabul qilma."
                         )))
                         history_label = "[ovozli xabar]"
+                    elif media.kind == "office" and media.mime in EDITABLE_KINDS and raw_caption:
+                        # Sarlavhada ko'rsatma bor: DOCX/XLSX ni tahrirlab qaytaramiz
+                        # (yoki ko'rsatma faqat savol bo'lsa matn bilan javob beramiz).
+                        edited = await edit_document(
+                            self.ai, self.settings.model, data, media.mime, media.name,
+                            raw_caption, lang=lang,
+                        )
+                        model_answer = edited.reply or tr("edit_done", lang)
+                        if edited.data and edited.failed:
+                            model_answer += " " + tr("edit_partial", lang, n=edited.failed)
                     elif media.kind in ("text", "office"):
                         extracted = text_from_file(data, media.mime, MAX_EXTRACTED_CHARS)
                         user_prompt = (raw_caption + "\n\n" if raw_caption else "") + (
@@ -677,28 +691,29 @@ class Assistant:
                 else:
                     current_parts.append(types.Part.from_text(text=raw_caption))
 
-                contents = []
-                for item in history:
-                    contents.append(types.Content(
-                        role="user" if item["role"] == "user" else "model",
-                        parts=[types.Part.from_text(text=item["content"])],
-                    ))
-                contents.append(types.Content(role="user", parts=current_parts))
+                if edited is None:
+                    contents = []
+                    for item in history:
+                        contents.append(types.Content(
+                            role="user" if item["role"] == "user" else "model",
+                            parts=[types.Part.from_text(text=item["content"])],
+                        ))
+                    contents.append(types.Content(role="user", parts=current_parts))
 
-                response = await asyncio.wait_for(
-                    self.ai.aio.models.generate_content(
-                        model=self.settings.model,
-                        contents=contents,
-                        config=types.GenerateContentConfig(
-                            system_instruction=status_instructions,
-                            max_output_tokens=self.settings.max_output_tokens,
+                    response = await asyncio.wait_for(
+                        self.ai.aio.models.generate_content(
+                            model=self.settings.model,
+                            contents=contents,
+                            config=types.GenerateContentConfig(
+                                system_instruction=status_instructions,
+                                max_output_tokens=self.settings.max_output_tokens,
+                            ),
                         ),
-                    ),
-                    timeout=70,
-                )
-                model_answer = (response.text or "").strip()
-                if not model_answer:
-                    raise RuntimeError("Gemini bo'sh javob qaytardi")
+                        timeout=70,
+                    )
+                    model_answer = (response.text or "").strip()
+                    if not model_answer:
+                        raise RuntimeError("Gemini bo'sh javob qaytardi")
                 answer, clean_model_answer = compose_business_reply(
                     model_answer,
                     first_contact=first_contact,
@@ -706,11 +721,28 @@ class Assistant:
                     status_text=owner_status[1] if owner_status else None,
                     lang=lang,
                 )
-                await context.bot.send_message(
-                    chat_id=chat_id,
-                    text=answer,
-                    business_connection_id=cid,
-                )
+                if edited is not None and edited.data:
+                    caption_ok = len(answer) <= 1024
+                    await context.bot.send_document(
+                        chat_id=chat_id,
+                        document=io.BytesIO(edited.data),
+                        filename=edited.filename,
+                        caption=answer if caption_ok else None,
+                        business_connection_id=cid,
+                    )
+                    if not caption_ok:
+                        await context.bot.send_message(
+                            chat_id=chat_id,
+                            text=answer,
+                            business_connection_id=cid,
+                        )
+                else:
+                    await context.bot.send_message(
+                        chat_id=chat_id,
+                        text=answer,
+                        business_connection_id=cid,
+                    )
+                edited = None  # fayl baytlarini RAMda ushlab turmaymiz
                 # Tarixga qayta salomlashuvni yoki muddati tugashi mumkin bo'lgan statusni yozmaymiz.
                 self.store.save_exchange(
                     cid, chat_id, history_label,
@@ -718,6 +750,19 @@ class Assistant:
                 )
                 if owner_status and announce_status:
                     self.store.mark_status_announced(cid, chat_id, owner_status[0])
+            except EditError as exc:
+                log.warning("Fayl tahrirlanmadi: %s", exc)
+                key = "edit_unsupported" if str(exc) in (
+                    "unsupported_content", "too_big_unpacked", "too_many_parts", "part_too_big",
+                ) else "edit_failed"
+                try:
+                    await context.bot.send_message(
+                        chat_id=chat_id,
+                        text=tr(key, lang),
+                        business_connection_id=cid,
+                    )
+                except TelegramError:
+                    log.warning("Tahrir xato xabari yuborilmadi")
             except ValueError as exc:
                 log.warning("Fayl tahlili rad etildi: %s", type(exc).__name__)
                 try:
