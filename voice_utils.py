@@ -84,10 +84,18 @@ async def transcribe_voice(client, model: str, wav: bytes) -> str:
                 types.Part.from_text(text=instruction),
                 types.Part.from_bytes(data=wav, mime_type="audio/wav"),
             ],
-            config=types.GenerateContentConfig(max_output_tokens=900),
+            # "Thinking" modellar o'ylash uchun ham token sarflaydi; shu sabab zaxira katta.
+            config=types.GenerateContentConfig(max_output_tokens=2500),
         ),
         timeout=60,
     )
+    if not (response.text or "").strip():
+        reason = "?"
+        try:
+            reason = str(response.candidates[0].finish_reason)
+        except (AttributeError, IndexError, TypeError):
+            pass
+        raise VoiceProcessingError(f"Model bo'sh javob qaytardi (finish={reason})")
     return transcript_from_response(response.text)
 
 MAX_TTS_PCM_BYTES = 24000 * 2 * 120  # 24 kHz, 16-bit mono, 2 daqiqagacha

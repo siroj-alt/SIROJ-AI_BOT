@@ -669,15 +669,27 @@ class Assistant:
                         # Audio va konvertatsiya RAMda; diskka yoki arxivga yozilmaydi.
                         try:
                             wav = await opus_to_wav(data)
-                            transcript = await transcribe_voice(
-                                self.ai, self.settings.audio_model, wav,
-                            )
+                            transcript = None
+                            last_exc: Exception | None = None
+                            # Avval audio modeli, bo'lmasa asosiy model bilan urinib ko'ramiz.
+                            for model_name in dict.fromkeys([self.settings.audio_model, self.settings.model]):
+                                try:
+                                    transcript = await transcribe_voice(self.ai, model_name, wav)
+                                    break
+                                except Exception as model_exc:
+                                    last_exc = model_exc
+                                    log.warning(
+                                        "Voice transkripsiya urinishi muvaffaqiyatsiz (%s): %s: %s",
+                                        model_name, type(model_exc).__name__, str(model_exc)[:200],
+                                    )
                             del wav
+                            if transcript is None:
+                                raise last_exc or RuntimeError("transkripsiya yo'q")
                             lang = detect_language(transcript)
                         except Exception as exc:
                             log.warning(
-                                "Voice transkripsiya muammosi: %s (status=%s)",
-                                type(exc).__name__,
+                                "Voice transkripsiya muammosi: %s: %s (status=%s)",
+                                type(exc).__name__, str(exc)[:200],
                                 getattr(exc, "code", getattr(exc, "status_code", "?")),
                             )
                             await context.bot.send_message(
