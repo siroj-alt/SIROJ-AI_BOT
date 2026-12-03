@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import zipfile
 from dataclasses import dataclass
@@ -19,6 +20,8 @@ from typing import Any
 from media_utils import (
     MAX_ZIP_ENTRIES, MAX_ZIP_ENTRY_UNCOMPRESSED, MAX_ZIP_TOTAL_UNCOMPRESSED,
 )
+
+log = logging.getLogger("siroj_ai.doc_editor")
 
 MAX_OPS = 300
 MAX_DESCRIBE_CHARS = 14000
@@ -537,29 +540,42 @@ async def edit_document(ai, model: str, data: bytes, kind: str, filename: str,
     describe = describe_docx if kind == "docx" else describe_xlsx
     description = await asyncio.to_thread(describe, data)
     system, user = build_prompt(kind, description, instruction[:2000], lang)
-    response = await asyncio.wait_for(
-        ai.aio.models.generate_content(
-            model=model,
-            contents=[types.Content(role="user", parts=[types.Part.from_text(text=user)])],
-            config=types.GenerateContentConfig(
-                system_instruction=system,
-                response_mime_type="application/json",
-                max_output_tokens=max_output_tokens,
-                temperature=0.2,
-            ),
-        ),
-        timeout=AI_TIMEOUT,
+    contents = [types.Content(role="user", parts=[types.Part.from_text(text=user)])]
+    config = types.GenerateContentConfig(
+        system_instruction=system,
+        response_mime_type="application/json",
+        max_output_tokens=max_output_tokens,
+        temperature=0.2,
     )
-    plan = parse_plan(response.text or "")
-    reply = plan.get("reply")
-    reply = reply.strip() if isinstance(reply, str) else ""
-    ops = plan.get("ops")
-    if not ops:
-        if not reply:
-            raise EditError("empty_plan")
-        return EditResult(reply=reply)
-    new_data, applied, failed, _errors = await asyncio.to_thread(apply_ops, data, kind, ops)
-    if applied == 0:
+    last_errors: list[str] = []
+    for attempt in range(2):
+        response = await asyncio.wait_for(
+            ai.aio.models.generate_content(model=model, contents=contents, config=config),
+            timeout=AI_TIMEOUT,
+        )
+        raw = response.text or ""
+        plan = parse_plan(raw)
+        reply = plan.get("reply")
+        reply = reply.strip() if isinstance(reply, str) else ""
+        ops = plan.get("ops")
+        if not ops:
+            if not reply:
+                raise EditError("empty_plan")
+            return EditResult(reply=reply)
+        new_data, applied, failed, errors = await asyncio.to_thread(apply_ops, data, kind, ops)
+        if applied:
+            break
+        last_errors = errors
+        log.warning("Tahrir amallari bajarilmadi (urinish %d): %s", attempt + 1, "; ".join(e[:90] for e in errors[:5]))
+        # Modelga xatolarni ko'rsatib, bir marta to'g'rilashni so'raymiz.
+        contents = contents + [
+            types.Content(role="model", parts=[types.Part.from_text(text=raw[:6000])]),
+            types.Content(role="user", parts=[types.Part.from_text(text=(
+                "Amallar bajarilmadi. Xatolar:\n" + "\n".join(e[:150] for e in errors[:10]) +
+                "\nIndekslar va nomlarni hujjat tavsifiga qarab tekshirib, JSONni qayta yoz."
+            ))]),
+        ]
+    else:
         raise EditError("nothing_applied")
     return EditResult(reply=reply, data=new_data, filename=output_filename(filename, kind),
                       applied=applied, failed=failed)

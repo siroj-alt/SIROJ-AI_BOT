@@ -729,6 +729,8 @@ class Assistant:
                         filename=edited.filename,
                         caption=answer if caption_ok else None,
                         business_connection_id=cid,
+                        read_timeout=60, write_timeout=120,
+                        connect_timeout=20, pool_timeout=20,
                     )
                     if not caption_ok:
                         await context.bot.send_message(

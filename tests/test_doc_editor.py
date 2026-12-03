@@ -168,13 +168,15 @@ class PlanTests(unittest.TestCase):
 
 class FakeModels:
     def __init__(self, text):
-        self.text = text
+        self.texts = list(text) if isinstance(text, (list, tuple)) else [text]
+        self.calls = 0
 
     async def generate_content(self, **kwargs):
         class R:
             pass
         r = R()
-        r.text = self.text
+        r.text = self.texts[min(self.calls, len(self.texts) - 1)]
+        self.calls += 1
         return r
 
 
@@ -201,6 +203,14 @@ class EditDocumentTests(unittest.TestCase):
         res = self.run_edit('{"ops":[],"reply":"Hujjatda 3 qator bor."}', make_docx(), "docx")
         self.assertIsNone(res.data)
         self.assertEqual(res.reply, "Hujjatda 3 qator bor.")
+
+    def test_model_gets_one_retry_after_failed_ops(self):
+        bad = '{"ops":[{"op":"replace_text","find":"yo\'q","replace":"x"}],"reply":"ok"}'
+        good = '{"ops":[{"op":"replace_text","find":"100","replace":"250"}],"reply":"Tuzatildi."}'
+        ai = FakeAI([bad, good])
+        res = asyncio.run(de.edit_document(ai, "m", make_docx(), "docx", "h.docx", "narx", "uz"))
+        self.assertEqual(ai.aio.models.calls, 2)
+        self.assertEqual(res.reply, "Tuzatildi.")
 
     def test_all_failed_raises(self):
         with self.assertRaises(de.EditError):
