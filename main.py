@@ -848,6 +848,8 @@ class Assistant:
                             text=answer,
                             business_connection_id=cid,
                         )
+                log.info("Javob yuborildi (fayl=%s, muhim=%s, mijoz=%s)",
+                         bool(edited is not None and edited.data), bool(urgent_reason), bool(lead_info))
                 edited = None  # fayl baytlarini RAMda ushlab turmaymiz
                 if urgent_reason or lead_info:
                     await self.notify_owner(context, contact, raw_caption or history_label,
