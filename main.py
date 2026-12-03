@@ -141,6 +141,24 @@ def is_eligible_message(update: Update, owner_id: int) -> bool:
     )
 
 
+def connection_reply_state(conn, owner_id: int) -> tuple[bool, str]:
+    """Business ulanishida javob berish mumkinmi? (ruxsat, sabab).
+
+    Yangi Bot API `rights.can_reply`, eskisi `can_reply` ishlatadi. Ruxsat aniq
+    False bo'lmasa, javob yuborishga urinamiz: Telegram o'zi ruxsatsiz yuborishni rad etadi.
+    """
+    if getattr(getattr(conn, "user", None), "id", None) != owner_id:
+        return False, "ulanish egasi OWNER_TELEGRAM_ID bilan mos emas"
+    if not getattr(conn, "is_enabled", False):
+        return False, "ulanish o'chirilgan"
+    can = getattr(getattr(conn, "rights", None), "can_reply", None)
+    if can is None:
+        can = getattr(conn, "can_reply", None)
+    if can is False:
+        return False, "'Reply to messages' ruxsati berilmagan"
+    return True, "ok"
+
+
 def owner_only(update: Update, owner_id: int) -> bool:
     return bool(update.message and update.effective_user
                 and update.effective_user.id == owner_id)
@@ -456,9 +474,8 @@ class Assistant:
             log.warning("Boshqa akkaunt biznes ulanishi e'tiborsiz qoldirildi")
             return
         self.connections.pop(conn.id, None)
-        rights = getattr(conn, "rights", None)
-        log.info("Owner connection changed; enabled=%s can_reply=%s", conn.is_enabled,
-                 getattr(rights, "can_reply", None))
+        log.info("Owner connection changed; enabled=%s reply=%s", conn.is_enabled,
+                 connection_reply_state(conn, self.settings.owner_id)[1])
 
     async def can_reply(self, context: ContextTypes.DEFAULT_TYPE, connection_id: str) -> bool:
         cached = self.connections.get(connection_id)
@@ -466,13 +483,9 @@ class Assistant:
             return cached[1]
         try:
             conn = await context.bot.get_business_connection(connection_id)
-            rights = getattr(conn, "rights", None)
-            valid = bool(
-                conn.user.id == self.settings.owner_id
-                and conn.is_enabled
-                and rights is not None
-                and getattr(rights, "can_reply", False)
-            )
+            valid, reason = connection_reply_state(conn, self.settings.owner_id)
+            if not valid:
+                log.warning("Business ulanishi javob uchun yaroqsiz: %s", reason)
             self.connections[connection_id] = (time.monotonic(), valid)
             return valid
         except TelegramError:
