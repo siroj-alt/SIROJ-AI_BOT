@@ -732,14 +732,17 @@ class Assistant:
                 # HTTP URL, token va chat matnlarini logga yozmaymiz.
                 log.error("Media/AI muammo: %s (status=%s)",
                           type(exc).__name__, getattr(exc, "code", getattr(exc, "status_code", "?")))
+                if isinstance(exc, TelegramError):
+                    # Telegram xato matnida token yoki xabar mazmuni bo'lmaydi (masalan BUSINESS_PEER_INVALID).
+                    log.error("Telegram rad etdi: %s", str(exc)[:200])
                 try:
                     await context.bot.send_message(
                         chat_id=chat_id,
                         text=tr("ai_unavailable", lang),
                         business_connection_id=cid,
                     )
-                except TelegramError:
-                    log.warning("Texnik xabarni yuborib bo'lmadi")
+                except TelegramError as send_exc:
+                    log.warning("Texnik xabarni yuborib bo'lmadi: %s", str(send_exc)[:200])
 
     async def configure_change_notices(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if not owner_only(update, self.settings.owner_id):
