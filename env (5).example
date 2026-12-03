@@ -1,0 +1,22 @@
+# Telegram @BotFather bergan token (GitHubga haqiqiy tokenni YUKLAMANG)
+BOT_TOKEN=YOUR_TELEGRAM_BOT_TOKEN
+
+# Google Gemini API kaliti (faqat foydalanish shartlariga mos hisobda; 18+). Maxfiy!
+GEMINI_API_KEY=YOUR_GEMINI_API_KEY
+
+# Telegramda botga /myid deb yozib aniqlang, keyin Northflankda o'rnating.
+OWNER_TELEGRAM_ID=0
+
+GEMINI_MODEL=gemini-3.5-flash-lite
+DB_PATH=/app/data/assistant.db
+MAX_INPUT_CHARS=2000
+MAX_OUTPUT_TOKENS=300
+TAKEOVER_MINUTES=30
+PER_CHAT_HOUR_LIMIT=20
+DAILY_REPLY_LIMIT=250
+LOG_LEVEL=INFO
+
+# Ixtiyoriy: botning tilini/uslubini o'zgartirish
+# BOT_PERSONA=Siz Sirojning AI yordamchisisiz. Suhbatdosh yozgan tilda (o'zbek/rus/ingliz) qisqa va xushmuomala javob bering.
+
+# 10 MB: media xavfsiz limit, hozircha qat'iy kod ichida o'rnatilgan.
