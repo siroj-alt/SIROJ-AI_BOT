@@ -128,7 +128,7 @@ class Settings:
             owner_id=env_int("OWNER_TELEGRAM_ID", 0),
             model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
             audio_model=os.getenv("GEMINI_AUDIO_MODEL", "gemini-3.5-flash").strip() or "gemini-3.5-flash",
-            tts_model=os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts").strip() or "gemini-2.5-flash-preview-tts",
+            tts_model=os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts").strip() or "gemini-3.8-flash-tts",
             persona=os.getenv("BOT_PERSONA", DEFAULT_PERSONA).strip(),
             db_path=os.getenv("DB_PATH", "/app/data/assistant.db"),
             max_input_chars=max(200, env_int("MAX_INPUT_CHARS", 2000)),
